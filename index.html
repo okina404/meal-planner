@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>常青青三餐助手</title>
+    
+    <!-- PWA / 移动端 App 优化元数据 -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="三餐助手">
+    <!-- 图标占位 (实际使用时可更换为具体的图片URL) -->
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/3565/3565407.png">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            background-color: #f8fafc;
+            user-select: none;
+            /* 适配刘海屏 */
+            padding-top: env(safe-area-inset-top);
+        }
+        .safe-area-bottom {
+            padding-bottom: calc(env(safe-area-inset-bottom) + 0.5rem);
+        }
+        .active-tab {
+            color: #2563eb;
+            border-bottom: 4px solid #2563eb;
+            background-color: #eff6ff;
+        }
+        .big-btn:active {
+            transform: scale(0.92);
+        }
+        @keyframes shuffle {
+            0% { transform: translateY(0); opacity: 1; }
+            50% { transform: translateY(-10px); opacity: 0.5; }
+            100% { transform: translateY(0); opacity: 1; }
+        }
+        .animate-shuffle {
+            animation: shuffle 0.15s infinite;
+        }
+        .modal-animate {
+            animation: zoomIn 0.2s ease-out;
+        }
+        @keyframes zoomIn {
+            from { opacity: 0; transform: scale(0.9); }
+            to { opacity: 1; transform: scale(1); }
+        }
+    </style>
+</head>
+<body class="flex flex-col h-screen overflow-hidden">
+
+    <!-- 顶部标题 -->
+    <header class="bg-white border-b px-6 py-4 flex justify-between items-center shadow-sm">
+        <h1 id="page-title" class="text-2xl font-bold text-gray-800">今天吃什么</h1>
+        <div id="current-date" class="text-lg text-blue-600 font-semibold"></div>
+    </header>
+
+    <!-- 主体内容区 -->
+    <main id="main-content" class="flex-1 overflow-y-auto p-4 space-y-6">
+        <!-- 动态加载页面 -->
+    </main>
+
+    <!-- 底部导航 -->
+    <nav class="bg-white border-t flex justify-around items-center safe-area-bottom shadow-lg">
+        <button onclick="switchPage('today')" class="flex flex-col items-center py-2 w-1/5" id="tab-today">
+            <span class="text-2xl">🍚</span>
+            <span class="text-xs font-bold">三餐</span>
+        </button>
+        <button onclick="switchPage('roll')" class="flex flex-col items-center py-2 w-1/5" id="tab-roll">
+            <span class="text-2xl">🎲</span>
+            <span class="text-xs font-bold">碰运气</span>
+        </button>
+        <button onclick="switchPage('history')" class="flex flex-col items-center py-2 w-1/5" id="tab-history">
+            <span class="text-2xl">📅</span>
+            <span class="text-xs font-bold">往期</span>
+        </button>
+        <button onclick="switchPage('report')" class="flex flex-col items-center py-2 w-1/5" id="tab-report">
+            <span class="text-2xl">📊</span>
+            <span class="text-xs font-bold">报表</span>
+        </button>
+        <button onclick="switchPage('settings')" class="flex flex-col items-center py-2 w-1/5" id="tab-settings">
+            <span class="text-2xl">⚙️</span>
+            <span class="text-xs font-bold">设置</span>
+        </button>
+    </nav>
+
+    <!-- 弹窗：选择菜品细节 -->
+    <div id="picker-modal" class="fixed inset-0 bg-black/50 hidden z-50 flex items-end">
+        <div class="bg-white w-full rounded-t-3xl p-6 space-y-6 max-h-[85vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b pb-4">
+                <h2 id="modal-title" class="text-2xl font-bold text-gray-800">手动添加菜品</h2>
+                <button onclick="closePicker()" class="text-4xl text-gray-400 p-2">&times;</button>
+            </div>
+            
+            <div class="space-y-4">
+                <p class="text-xl font-bold text-blue-600">① 选择肉类:</p>
+                <div id="meat-options" class="flex flex-wrap gap-3"></div>
+                <p class="text-xl font-bold text-green-600">② 选择蔬菜:</p>
+                <div id="veggie-options" class="flex flex-wrap gap-3"></div>
+                <p class="text-xl font-bold text-orange-600">③ 烹饪方式:</p>
+                <div id="method-options" class="flex flex-wrap gap-3"></div>
+            </div>
+
+            <div class="pt-4">
+                <button onclick="confirmDishSelection()" class="w-full bg-blue-600 text-white text-2xl font-bold py-5 rounded-2xl shadow-xl active:bg-blue-700">
+                    确定这道菜
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 自定义确认弹窗 -->
+    <div id="custom-confirm" class="fixed inset-0 bg-black/60 hidden z-[100] flex items-center justify-center p-6">
+        <div class="bg-white w-full rounded-3xl p-8 space-y-6 shadow-2xl modal-animate text-center">
+            <p id="confirm-message" class="text-2xl font-bold text-gray-800 leading-relaxed"></p>
+            <div class="flex gap-4 pt-4">
+                <button id="btn-cancel" class="flex-1 bg-gray-200 py-5 rounded-2xl text-xl font-bold text-gray-600 active:bg-gray-300">取消</button>
+                <button id="btn-ok" class="flex-1 bg-red-500 text-white py-5 rounded-2xl text-xl font-bold active:bg-red-600 shadow-lg">确定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 浮动消息提示 -->
+    <div id="toast" class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-gray-800/90 text-white px-8 py-4 rounded-2xl text-xl font-bold hidden z-[110] text-center shadow-2xl">
+        消息提示
+    </div>
+
+    <script>
+        const DEFAULT_DATA = {
+            meats: ["猪肉", "牛肉", "鸡肉", "鱼肉", "虾", "鸡蛋", "豆腐"],
+            veggies: ["青菜", "白菜", "西红柿", "土豆", "西兰花", "萝卜", "茄子"],
+            methods: ["清炒", "红烧", "清蒸", "炖汤", "凉拌"],
+            records: {}
+        };
+
+        let appData = JSON.parse(localStorage.getItem('meal_planner_data_v2')) || DEFAULT_DATA;
+        let activeMealSlot = ''; 
+        let currentSelection = { meat: '', veggie: '', method: '' };
+        let isRolling = false;
+
+        function saveData() { localStorage.setItem('meal_planner_data_v2', JSON.stringify(appData)); }
+
+        function showConfirm(msg, onOk) {
+            const modal = document.getElementById('custom-confirm');
+            const msgEl = document.getElementById('confirm-message');
+            msgEl.innerText = msg;
+            modal.classList.remove('hidden');
+            document.getElementById('btn-ok').onclick = () => { onOk(); modal.classList.add('hidden'); };
+            document.getElementById('btn-cancel').onclick = () => modal.classList.add('hidden');
+        }
+
+        function showToast(msg, duration = 1500) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), duration);
+        }
+
+        function switchPage(page) {
+            const title = document.getElementById('page-title');
+            document.querySelectorAll('nav button').forEach(b => b.classList.remove('active-tab'));
+            document.getElementById('tab-' + page).classList.add('active-tab');
+
+            if (page === 'today') { title.innerText = "今日三餐"; renderToday(); }
+            else if (page === 'roll') { title.innerText = "帮我选菜"; renderRoll(); }
+            else if (page === 'history') { title.innerText = "往期记录"; renderHistory(); }
+            else if (page === 'report') { title.innerText = "饮食分析"; renderReport(); }
+            else if (page === 'settings') { title.innerText = "菜品仓库"; renderSettings(); }
+        }
+
+        function renderToday() {
+            const todayStr = getTodayStr();
+            if (!appData.records[todayStr]) appData.records[todayStr] = { breakfast: [], lunch: [], dinner: [] };
+            const dayRecord = appData.records[todayStr];
+            document.getElementById('main-content').innerHTML = `
+                <div class="space-y-6">
+                    ${renderMealSlot('早餐', 'breakfast', '☀️', dayRecord.breakfast)}
+                    ${renderMealSlot('午餐', 'lunch', '🌞', dayRecord.lunch)}
+                    ${renderMealSlot('晚餐', 'dinner', '🌙', dayRecord.dinner)}
+                    <button onclick="clearToday()" class="w-full text-red-500 font-bold py-4 text-xl border-t mt-4">🗑️ 清空今日记录</button>
+                </div>
+            `;
+        }
+
+        function renderMealSlot(label, slot, icon, dishes) {
+            return `
+                <div class="bg-white rounded-3xl shadow-md border p-5">
+                    <div class="flex items-center justify-between mb-4 border-b pb-2">
+                        <span class="text-2xl font-bold flex items-center">
+                            <span class="mr-2 text-3xl">${icon}</span> ${label}
+                        </span>
+                    </div>
+                    <div class="space-y-3">
+                        ${dishes.map((d, i) => `
+                            <div class="bg-blue-50 text-blue-900 px-4 py-4 rounded-2xl text-xl font-bold flex justify-between items-center shadow-sm">
+                                <span>${d}</span>
+                                <button onclick="removeDish('${slot}', ${i})" class="text-red-400 px-2 text-2xl">✕</button>
+                            </div>
+                        `).join('')}
+                        <button onclick="openPicker('${slot}')" class="w-full border-2 border-dashed border-blue-300 text-blue-500 py-4 rounded-2xl text-xl font-bold active:bg-blue-50">+ 手动点菜</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderRoll() {
+            document.getElementById('main-content').innerHTML = `
+                <div class="flex flex-col items-center justify-center space-y-8 py-8 h-full">
+                    <div id="roll-display" class="w-full bg-white rounded-3xl p-10 shadow-xl border-4 border-blue-100 text-center min-h-[220px] flex flex-col justify-center">
+                        <div id="roll-text" class="text-4xl font-black text-blue-600 mb-2">想好吃什么了吗？</div>
+                        <div id="roll-subtext" class="text-gray-400 text-xl">点击下方按钮开始挑选</div>
+                    </div>
+                    <div class="w-full space-y-4 px-2">
+                        <button id="roll-btn" onclick="startRolling()" class="w-full bg-orange-500 text-white text-3xl font-black py-8 rounded-3xl shadow-2xl big-btn transition-all">🎲 碰碰运气！</button>
+                        <div id="roll-actions" class="hidden grid grid-cols-3 gap-3">
+                            <button onclick="saveRollResult('breakfast')" class="bg-yellow-400 text-white py-5 rounded-2xl font-bold text-lg shadow-md">放早餐</button>
+                            <button onclick="saveRollResult('lunch')" class="bg-green-500 text-white py-5 rounded-2xl font-bold text-lg shadow-md">放午餐</button>
+                            <button onclick="saveRollResult('dinner')" class="bg-purple-500 text-white py-5 rounded-2xl font-bold text-lg shadow-md">放晚餐</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function startRolling() {
+            if (isRolling) return;
+            isRolling = true;
+            const btn = document.getElementById('roll-btn');
+            const display = document.getElementById('roll-text');
+            const actions = document.getElementById('roll-actions');
+            actions.classList.add('hidden');
+            btn.innerText = "选菜中...";
+            display.classList.add('animate-shuffle');
+            let count = 0;
+            const interval = setInterval(() => {
+                const rMeat = appData.meats[Math.floor(Math.random() * appData.meats.length)];
+                const rVeg = appData.veggies[Math.floor(Math.random() * appData.veggies.length)];
+                const rMethod = appData.methods[Math.floor(Math.random() * appData.methods.length)];
+                display.innerText = `${rMethod}${rMeat}${rVeg}`;
+                if (++count > 15) {
+                    clearInterval(interval);
+                    isRolling = false;
+                    display.classList.remove('animate-shuffle');
+                    btn.innerText = "重选一个";
+                    actions.classList.remove('hidden');
+                }
+            }, 100);
+        }
+
+        function saveRollResult(slot) {
+            const result = document.getElementById('roll-text').innerText;
+            const todayStr = getTodayStr();
+            if (!appData.records[todayStr]) appData.records[todayStr] = { breakfast: [], lunch: [], dinner: [] };
+            appData.records[todayStr][slot].push(result);
+            saveData();
+            showToast("添加成功");
+            setTimeout(() => switchPage('today'), 800);
+        }
+
+        function renderHistory() {
+            const dates = Object.keys(appData.records).sort().reverse();
+            if (dates.length === 0) {
+                document.getElementById('main-content').innerHTML = `<div class="text-center py-20 text-gray-400 text-xl font-bold">还没有记录哦</div>`;
+                return;
+            }
+            document.getElementById('main-content').innerHTML = dates.map(date => {
+                const rec = appData.records[date];
+                return `<div class="bg-white rounded-3xl p-6 mb-4 border shadow-sm">
+                    <div class="text-xl font-bold text-blue-600 mb-3 border-b pb-2">📅 ${date}</div>
+                    <div class="space-y-2 text-lg">
+                        <div class="flex"><span class="w-16 font-bold text-gray-500 shrink-0">早：</span><span>${rec.breakfast.join('、') || '-'}</span></div>
+                        <div class="flex"><span class="w-16 font-bold text-gray-500 shrink-0">午：</span><span>${rec.lunch.join('、') || '-'}</span></div>
+                        <div class="flex"><span class="w-16 font-bold text-gray-500 shrink-0">晚：</span><span>${rec.dinner.join('、') || '-'}</span></div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function renderReport() {
+            const last7Days = getLastNDays(7);
+            const stats = { meat: {}, veggie: {}, method: {} };
+            last7Days.forEach(date => {
+                const day = appData.records[date];
+                if (!day) return;
+                [...day.breakfast, ...day.lunch, ...day.dinner].forEach(dish => {
+                    appData.meats.forEach(m => { if(dish.includes(m)) stats.meat[m] = (stats.meat[m] || 0) + 1; });
+                    appData.veggies.forEach(v => { if(dish.includes(v)) stats.veggie[v] = (stats.veggie[v] || 0) + 1; });
+                    appData.methods.forEach(me => { if(dish.includes(me)) stats.method[me] = (stats.method[me] || 0) + 1; });
+                });
+            });
+            const renderBar = (obj, color) => {
+                const items = Object.entries(obj).sort((a,b) => b[1] - a[1]).slice(0, 5);
+                if (items.length === 0) return `<p class="text-gray-400">暂无数据</p>`;
+                return items.map(([name, count]) => `<div class="mb-4">
+                    <div class="flex justify-between text-xl mb-1"><span>${name}</span><span class="font-bold">${count}次</span></div>
+                    <div class="w-full bg-gray-100 h-6 rounded-full overflow-hidden">
+                        <div class="${color} h-full" style="width: ${(count/items[0][1])*100}%"></div>
+                    </div>
+                </div>`).join('');
+            };
+            document.getElementById('main-content').innerHTML = `
+                <div class="bg-white rounded-3xl p-6 shadow-sm border space-y-10">
+                    <div><h3 class="text-2xl font-bold mb-4 text-gray-800">🍗 肉类统计：</h3>${renderBar(stats.meat, 'bg-orange-400')}</div>
+                    <div><h3 class="text-2xl font-bold mb-4 text-gray-800">🥬 蔬菜统计：</h3>${renderBar(stats.veggie, 'bg-green-500')}</div>
+                </div>
+            `;
+        }
+
+        function renderSettings() {
+            const renderSec = (title, key, list, color) => `
+                <div class="bg-white rounded-3xl p-6 border shadow-sm mb-6">
+                    <h3 class="text-2xl font-bold mb-4">${title}</h3>
+                    <div class="flex flex-wrap gap-2 mb-4">
+                        ${list.map((item, idx) => `<span class="${color} px-4 py-3 rounded-2xl text-xl font-bold flex items-center shadow-sm">
+                            ${item} <button onclick="removeFromList('${key}', ${idx})" class="ml-3 text-red-500 text-2xl">✕</button>
+                        </span>`).join('')}
+                    </div>
+                    <div class="flex gap-2">
+                        <input id="input-${key}" type="text" placeholder="加一个..." class="flex-1 border-2 p-4 rounded-2xl text-xl">
+                        <button onclick="addToList('${key}')" class="bg-blue-600 text-white px-6 py-4 rounded-2xl font-bold text-xl">添加</button>
+                    </div>
+                </div>
+            `;
+            document.getElementById('main-content').innerHTML = `
+                ${renderSec('🍗 肉类仓库', 'meats', appData.meats, 'bg-orange-100 text-orange-800')}
+                ${renderSec('🥬 蔬菜仓库', 'veggies', appData.veggies, 'bg-green-100 text-green-800')}
+                ${renderSec('🍳 烹饪仓库', 'methods', appData.methods, 'bg-blue-100 text-blue-800')}
+                <button onclick="resetApp()" class="w-full text-red-500 font-bold py-10 text-xl border-t">⚠️ 重置所有内容</button>
+            `;
+        }
+
+        function openPicker(slot) {
+            activeMealSlot = slot;
+            currentSelection = { meat: '', veggie: '', method: '' };
+            document.getElementById('picker-modal').classList.remove('hidden');
+            renderOptionButtons('meat-options', appData.meats, 'meat', 'bg-orange-50');
+            renderOptionButtons('veggie-options', appData.veggies, 'veggie', 'bg-green-50');
+            renderOptionButtons('method-options', appData.methods, 'method', 'bg-blue-50');
+        }
+
+        function closePicker() { document.getElementById('picker-modal').classList.add('hidden'); }
+
+        function renderOptionButtons(id, list, type, bgColor) {
+            document.getElementById(id).innerHTML = list.map(item => `
+                <button onclick="selectOption('${type}', '${item}', this)" class="big-btn px-6 py-4 ${bgColor} border-2 border-transparent rounded-2xl text-xl font-bold">${item}</button>
+            `).join('');
+        }
+
+        function selectOption(type, value, btn) {
+            btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('bg-blue-600', 'text-white', 'border-blue-600'));
+            if (currentSelection[type] === value) { currentSelection[type] = ''; }
+            else { currentSelection[type] = value; btn.classList.add('bg-blue-600', 'text-white', 'border-blue-600'); }
+        }
+
+        function confirmDishSelection() {
+            const { meat, veggie, method } = currentSelection;
+            if (!method) { showToast("请选一种做法！"); return; }
+            appData.records[getTodayStr()][activeMealSlot].push((meat||'')+(veggie||'')+method);
+            saveData(); closePicker(); renderToday(); showToast("添加成功");
+        }
+
+        function removeDish(slot, idx) { appData.records[getTodayStr()][slot].splice(idx, 1); saveData(); renderToday(); }
+
+        function clearToday() { showConfirm("确定要清空今天记录吗？", () => { appData.records[getTodayStr()] = { breakfast: [], lunch: [], dinner: [] }; saveData(); renderToday(); showToast("已清空"); }); }
+
+        function resetApp() { showConfirm("确定清除所有数据吗？不可恢复！", () => { localStorage.removeItem('meal_planner_data_v2'); location.reload(); }); }
+
+        function addToList(k) { const inp = document.getElementById('input-'+k); if (inp.value.trim()) { appData[k].push(inp.value.trim()); saveData(); renderSettings(); } }
+
+        function removeFromList(k, i) { appData[k].splice(i, 1); saveData(); renderSettings(); }
+
+        function getTodayStr() { const d = new Date(); return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`; }
+
+        function getLastNDays(n) { const res = []; for (let i = 0; i < n; i++) { const d = new Date(); d.setDate(d.getDate() - i); res.push(`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`); } return res; }
+
+        window.onload = () => { document.getElementById('current-date').innerText = getTodayStr(); switchPage('today'); };
+    </script>
+</body>
+</html>
