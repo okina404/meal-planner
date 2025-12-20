@@ -5,11 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>三餐助手</title>
     
-    <!-- PWA / 移动端 App 优化元数据 -->
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="三餐助手">
-    <!-- 图标占位 (实际使用时可更换为具体的图片URL) -->
     <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/3565/3565407.png">
     
     <script src="https://cdn.tailwindcss.com"></script>
@@ -19,7 +17,6 @@
             -webkit-tap-highlight-color: transparent;
             background-color: #f8fafc;
             user-select: none;
-            /* 适配刘海屏 */
             padding-top: env(safe-area-inset-top);
         }
         .safe-area-bottom {
@@ -52,18 +49,15 @@
 </head>
 <body class="flex flex-col h-screen overflow-hidden">
 
-    <!-- 顶部标题 -->
     <header class="bg-white border-b px-6 py-4 flex justify-between items-center shadow-sm">
         <h1 id="page-title" class="text-2xl font-bold text-gray-800">今天吃什么</h1>
         <div id="current-date" class="text-lg text-blue-600 font-semibold"></div>
     </header>
 
-    <!-- 主体内容区 -->
     <main id="main-content" class="flex-1 overflow-y-auto p-4 space-y-6">
         <!-- 动态加载页面 -->
     </main>
 
-    <!-- 底部导航 -->
     <nav class="bg-white border-t flex justify-around items-center safe-area-bottom shadow-lg">
         <button onclick="switchPage('today')" class="flex flex-col items-center py-2 w-1/5" id="tab-today">
             <span class="text-2xl">🍚</span>
@@ -87,14 +81,13 @@
         </button>
     </nav>
 
-    <!-- 弹窗：选择菜品细节 -->
+    <!-- 弹窗：手动点菜 -->
     <div id="picker-modal" class="fixed inset-0 bg-black/50 hidden z-50 flex items-end">
         <div class="bg-white w-full rounded-t-3xl p-6 space-y-6 max-h-[85vh] overflow-y-auto">
             <div class="flex justify-between items-center border-b pb-4">
                 <h2 id="modal-title" class="text-2xl font-bold text-gray-800">手动添加菜品</h2>
                 <button onclick="closePicker()" class="text-4xl text-gray-400 p-2">&times;</button>
             </div>
-            
             <div class="space-y-4">
                 <p class="text-xl font-bold text-blue-600">① 选择肉类:</p>
                 <div id="meat-options" class="flex flex-wrap gap-3"></div>
@@ -103,11 +96,8 @@
                 <p class="text-xl font-bold text-orange-600">③ 烹饪方式:</p>
                 <div id="method-options" class="flex flex-wrap gap-3"></div>
             </div>
-
             <div class="pt-4">
-                <button onclick="confirmDishSelection()" class="w-full bg-blue-600 text-white text-2xl font-bold py-5 rounded-2xl shadow-xl active:bg-blue-700">
-                    确定这道菜
-                </button>
+                <button onclick="confirmDishSelection()" class="w-full bg-blue-600 text-white text-2xl font-bold py-5 rounded-2xl shadow-xl active:bg-blue-700">确定这道菜</button>
             </div>
         </div>
     </div>
@@ -127,6 +117,9 @@
     <div id="toast" class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-gray-800/90 text-white px-8 py-4 rounded-2xl text-xl font-bold hidden z-[110] text-center shadow-2xl">
         消息提示
     </div>
+
+    <!-- 隐藏的文件选择器 -->
+    <input type="file" id="import-input" class="hidden" accept=".json" onchange="handleImportFile(event)">
 
     <script>
         const DEFAULT_DATA = {
@@ -162,7 +155,8 @@
         function switchPage(page) {
             const title = document.getElementById('page-title');
             document.querySelectorAll('nav button').forEach(b => b.classList.remove('active-tab'));
-            document.getElementById('tab-' + page).classList.add('active-tab');
+            const activeTab = document.getElementById('tab-' + page);
+            if (activeTab) activeTab.classList.add('active-tab');
 
             if (page === 'today') { title.innerText = "今日三餐"; renderToday(); }
             else if (page === 'roll') { title.innerText = "帮我选菜"; renderRoll(); }
@@ -325,11 +319,68 @@
                 </div>
             `;
             document.getElementById('main-content').innerHTML = `
+                <div class="bg-white rounded-3xl p-6 border shadow-sm mb-6 space-y-4">
+                    <h3 class="text-2xl font-bold">📂 数据备份与恢复</h3>
+                    <p class="text-gray-500 text-lg">备份数据可以防止手机清理时数据丢失。</p>
+                    <div class="grid grid-cols-2 gap-4">
+                        <button onclick="exportData()" class="bg-green-600 text-white py-6 rounded-2xl font-bold text-xl shadow-md active:bg-green-700">💾 备份到手机</button>
+                        <button onclick="triggerImport()" class="bg-orange-500 text-white py-6 rounded-2xl font-bold text-xl shadow-md active:bg-orange-600">📥 从备份恢复</button>
+                    </div>
+                </div>
                 ${renderSec('🍗 肉类仓库', 'meats', appData.meats, 'bg-orange-100 text-orange-800')}
                 ${renderSec('🥬 蔬菜仓库', 'veggies', appData.veggies, 'bg-green-100 text-green-800')}
                 ${renderSec('🍳 烹饪仓库', 'methods', appData.methods, 'bg-blue-100 text-blue-800')}
                 <button onclick="resetApp()" class="w-full text-red-500 font-bold py-10 text-xl border-t">⚠️ 重置所有内容</button>
             `;
+        }
+
+        // --- 备份导出逻辑 ---
+        function exportData() {
+            const dataStr = JSON.stringify(appData, null, 2);
+            const blob = new Blob([dataStr], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            const date = new Date().toISOString().slice(0, 10);
+            link.href = url;
+            link.download = `常青青三餐备份_${date}.json`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            showToast("备份文件已准备下载");
+        }
+
+        // --- 备份导入逻辑 ---
+        function triggerImport() {
+            document.getElementById('import-input').click();
+        }
+
+        function handleImportFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const importedData = JSON.parse(e.target.result);
+                    // 简单校验数据结构
+                    if (importedData.meats && importedData.records) {
+                        showConfirm("确定要用备份文件覆盖现有数据吗？", () => {
+                            appData = importedData;
+                            saveData();
+                            showToast("恢复成功！");
+                            setTimeout(() => location.reload(), 1000);
+                        });
+                    } else {
+                        showToast("备份文件格式不正确");
+                    }
+                } catch (err) {
+                    showToast("读取文件失败");
+                }
+            };
+            reader.readAsText(file);
+            // 重置 input 以便下次选择同一文件也能触发
+            event.target.value = '';
         }
 
         function openPicker(slot) {
@@ -379,5 +430,4 @@
         window.onload = () => { document.getElementById('current-date').innerText = getTodayStr(); switchPage('today'); };
     </script>
 </body>
-
 </html>
